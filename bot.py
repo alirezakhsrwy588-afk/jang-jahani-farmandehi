@@ -1,275 +1,181 @@
 import os
-import time
 import requests
+from flask import Flask, request, abort
 
-TOKEN = os.getenv("BALE_BOT_TOKEN")
+app = Flask(__name__)
+
+TOKEN = os.environ.get("BALE_BOT_TOKEN")
+SECRET = os.environ.get("WEBHOOK_SECRET")
 BASE_URL = f"https://tapi.bale.ai/bot{TOKEN}/"
 
-# کشورهای جهان، دسته‌بندی‌شده بر اساس قاره
+users = {}
+
 COUNTRIES = {
-    "آسیا": [
-        "ایران", "افغانستان", "پاکستان", "هند", "چین", "ژاپن",
-        "کره شمالی", "کره جنوبی", "روسیه", "ترکیه", "عراق",
-        "عربستان سعودی", "سوریه", "لبنان", "اردن", "فلسطین",
-        "اسرائیل", "یمن", "عمان", "امارات", "قطر", "بحرین",
-        "کویت", "قزاقستان", "ازبکستان", "ترکمنستان", "تاجیکستان",
-        "قرقیزستان", "مغولستان", "نپال", "بوتان", "بنگلادش",
-        "سریلانکا", "مالدیو", "میانمار", "تایلند", "لائوس",
-        "کامبوج", "ویتنام", "مالزی", "سنگاپور", "اندونزی",
-        "فیلیپین", "برونئی", "تیمور شرقی", "ارمنستان",
-        "آذربایجان", "گرجستان", "قبرس"
-    ],
-
-    "اروپا": [
-        "آلمان", "فرانسه", "بریتانیا", "ایتالیا", "اسپانیا",
-        "پرتغال", "لهستان", "هلند", "بلژیک", "لوکزامبورگ",
-        "سوئیس", "اتریش", "دانمارک", "سوئد", "نروژ", "فنلاند",
-        "ایسلند", "ایرلند", "یونان", "بلغارستان", "رومانی",
-        "مجارستان", "چک", "اسلواکی", "اوکراین", "بلاروس",
-        "لیتوانی", "لتونی", "استونی", "مولداوی", "کرواسی",
-        "صربستان", "بوسنی و هرزگوین", "اسلوونی", "مونته‌نگرو",
-        "مقدونیه شمالی", "آلبانی", "کوزوو", "مالت", "آندورا",
-        "موناکو", "لیختن‌اشتاین", "سان‌مارینو", "واتیکان"
-    ],
-
-    "آفریقا": [
-        "مصر", "لیبی", "تونس", "الجزایر", "مراکش", "سودان",
-        "سودان جنوبی", "اتیوپی", "اریتره", "جیبوتی", "سومالی",
-        "کنیا", "اوگاندا", "تانزانیا", "رواندا", "بوروندی",
-        "جمهوری دموکراتیک کنگو", "کنگو", "گابن", "کامرون",
-        "نیجریه", "غنا", "ساحل عاج", "سنگال", "گامبیا",
-        "گینه", "گینه بیسائو", "سیرالئون", "لیبریا",
-        "بورکینافاسو", "مالی", "نیجر", "چاد",
-        "جمهوری آفریقای مرکزی", "توگو", "بنین",
-        "گینه استوایی", "آنگولا", "زامبیا", "مالاوی",
-        "موزامبیک", "زیمبابوه", "نامیبیا", "بوتسوانا",
-        "آفریقای جنوبی", "لسوتو", "اسواتینی", "ماداگاسکار",
-        "موریس", "سیشل", "کومور", "کیپ ورد",
-        "سائوتومه و پرنسیپ"
-    ],
-
-    "آمریکای شمالی": [
-        "آمریکا", "کانادا", "مکزیک", "گواتمالا", "بلیز",
-        "هندوراس", "السالوادور", "نیکاراگوئه", "کاستاریکا",
-        "پاناما", "کوبا", "جامائیکا", "هائیتی",
-        "جمهوری دومینیکن", "باهاما", "باربادوس",
-        "ترینیداد و توباگو", "دومینیکا", "گرنادا",
-        "آنتیگوا و باربودا", "سنت لوسیا",
-        "سنت کیتس و نویس", "سنت وینسنت و گرنادین‌ها"
-    ],
-
-    "آمریکای جنوبی": [
-        "برزیل", "آرژانتین", "شیلی", "پرو", "بولیوی",
-        "پاراگوئه", "اروگوئه", "اکوادور", "کلمبیا",
-        "ونزوئلا", "گویان", "سورینام"
-    ],
-
-    "اقیانوسیه": [
-        "استرالیا", "نیوزیلند", "پاپوآ گینه نو",
-        "فیجی", "ساموآ", "تونگا", "وانواتو",
-        "جزایر سلیمان", "کیریباتی", "میکرونزی",
-        "جزایر مارشال", "پالائو", "نائورو", "تووالو"
-    ]
+    "آسیا": ["ایران", "ژاپن", "چین", "افغانستان", "ترکیه", "هند"],
+    "اروپا": ["آلمان", "فرانسه", "بریتانیا", "ایتالیا", "شوروی", "لهستان"],
+    "آفریقا": ["مصر", "اتیوپی", "لیبریا", "آفریقای جنوبی"],
+    "آمریکای شمالی": ["آمریکا", "کانادا", "مکزیک"],
+    "آمریکای جنوبی": ["برزیل", "آرژانتین", "شیلی"],
+    "اقیانوسیه": ["استرالیا", "نیوزیلند"]
 }
 
-users = {}
-PAGE_SIZE = 12
+CONTINENTS = list(COUNTRIES.keys())
 
-
-def send(chat_id, message, keyboard=None):
-    data = {"chat_id": chat_id, "text": message}
+def send_message(chat_id, text, keyboard=None):
+    data = {
+        "chat_id": chat_id,
+        "text": text
+    }
 
     if keyboard:
         data["reply_markup"] = {
-            "keyboard": keyboard,
+            "keyboard": [[item] for item in keyboard],
             "resize_keyboard": True
         }
 
-    response = requests.post(
-        BASE_URL + "sendMessage",
-        json=data,
-        timeout=30
-    )
-    response.raise_for_status()
+    try:
+        requests.post(
+            BASE_URL + "sendMessage",
+            json=data,
+            timeout=15
+        )
+    except requests.RequestException:
+        pass
 
 
-def continent_keyboard():
-    return [[name] for name in COUNTRIES]
+def handle_message(chat_id, text):
+    user = users.setdefault(chat_id, {})
 
-
-def country_keyboard(continent, page):
-    countries = COUNTRIES[continent]
-    start = page * PAGE_SIZE
-    selected = countries[start:start + PAGE_SIZE]
-
-    keyboard = [
-        selected[i:i + 2]
-        for i in range(0, len(selected), 2)
-    ]
-
-    controls = []
-    if page > 0:
-        controls.append("صفحه قبل")
-    if start + PAGE_SIZE < len(countries):
-        controls.append("صفحه بعد")
-
-    if controls:
-        keyboard.append(controls)
-
-    keyboard.append(["بازگشت به قاره‌ها"])
-    return keyboard
-
-
-def handle(message):
-    chat_id = message["chat"]["id"]
-    text = message.get("text", "").strip()
-
-    if text == "/start":
-        users[chat_id] = {
-            "continent": None,
-            "page": 0,
-            "country": None
-        }
-
-        send(
+    if text in ["/start", "شروع"]:
+        user.clear()
+        send_message(
             chat_id,
-            "🌍 به بازی جنگ جهانی | فرماندهی خوش آمدی!\n"
-            "📅 سال بازی: ۱۹۳۹\n\n"
-            "ابتدا قاره مورد نظرت را انتخاب کن:",
-            continent_keyboard()
+            "🌍 به بازی جنگ جهانی | فرماندهی خوش آمدی!\n\n"
+            "سال آغاز بازی: ۱۹۳۹\n"
+            "برای انتخاب کشور، یک قاره را انتخاب کن:",
+            CONTINENTS
         )
         return
 
-    user = users.get(chat_id)
-
-    if not user:
-        send(chat_id, "برای شروع بازی دستور /start را بفرست.")
-        return
-
-    # انتخاب قاره
     if text in COUNTRIES:
         user["continent"] = text
-        user["page"] = 0
-
-        send(
-            chat_id,
-            f"🌍 قاره {text} انتخاب شد.\n"
-            "حالا کشور مورد نظرت را انتخاب کن:",
-            country_keyboard(text, 0)
-        )
-        return
-
-    # صفحه بعد کشورهای قاره
-    if text == "صفحه بعد" and user["continent"]:
-        user["page"] += 1
-        send(
+        send_message(
             chat_id,
             "کشور مورد نظرت را انتخاب کن:",
-            country_keyboard(user["continent"], user["page"])
+            COUNTRIES[text]
         )
         return
 
-    # صفحه قبل کشورهای قاره
-    if text == "صفحه قبل" and user["continent"]:
-        user["page"] = max(0, user["page"] - 1)
-        send(
-            chat_id,
-            "کشور مورد نظرت را انتخاب کن:",
-            country_keyboard(user["continent"], user["page"])
-        )
-        return
+    all_countries = [
+        country
+        for countries in COUNTRIES.values()
+        for country in countries
+    ]
 
-    # بازگشت به انتخاب قاره
-    if text == "بازگشت به قاره‌ها":
-        user["continent"] = None
-        user["page"] = 0
-        send(
-            chat_id,
-            "قاره مورد نظرت را انتخاب کن:",
-            continent_keyboard()
-        )
-        return
-
-    # انتخاب کشور
-    continent = user["continent"]
-
-    if continent and text in COUNTRIES[continent]:
+    if text in all_countries:
         user["country"] = text
-
-        send(
+        send_message(
             chat_id,
-            f"🏳️ کشور انتخابی: {text}\n"
-            f"🌍 قاره: {continent}\n"
-            "📅 سال بازی: ۱۹۳۹\n\n"
+            f"کشور انتخابی: {text}\n"
+            "سال بازی: ۱۹۳۹\n\n"
             "آیا فرماندهی این کشور را قبول می‌کنی؟",
-            [["تأیید فرماندهی"], ["انتخاب دوباره"]]
+            ["تأیید فرماندهی", "انتخاب کشور دیگر"]
         )
         return
 
-    if text == "انتخاب دوباره":
-        user["continent"] = None
-        send(
+    if text == "انتخاب کشور دیگر":
+        user.clear()
+        send_message(chat_id, "یک قاره انتخاب کن:", CONTINENTS)
+        return
+
+    if text == "تأیید فرماندهی" and user.get("country"):
+        send_message(
             chat_id,
-            "ابتدا قاره را انتخاب کن:",
-            continent_keyboard()
+            f"فرماندهی {user['country']} به تو واگذار شد! 🌍\n\n"
+            "به منوی اصلی خوش آمدی.",
+            ["اطلاعات کشور", "مسیر کشور", "دیپلماسی",
+             "اخبار جهان", "بیانیه کشور", "بازگشت به انتخاب کشور"]
         )
         return
 
-    if text == "تأیید فرماندهی" and user["country"]:
-        send(
+    if text == "اطلاعات کشور" and user.get("country"):
+        send_message(
             chat_id,
-            f"🎖️ فرماندهی {user['country']} آغاز شد!\n"
-            "به منوی اصلی بازی خوش آمدی.",
-            [
-                ["اطلاعات کشور", "مدیریت کشور"],
-                ["اقتصاد", "دیپلماسی"],
-                ["اخبار", "بیانیه‌ها"],
-                ["رضایت مردم", "کد هدیه"],
-                ["تغییر کشور"]
-            ]
+            f"کشور: {user['country']}\nسال: ۱۹۳۹\n"
+            "اطلاعات کامل این کشور در نسخه بعدی اضافه می‌شود."
         )
         return
 
-    if text == "تغییر کشور":
-        user["continent"] = None
-        user["country"] = None
-        user["page"] = 0
-        send(
-            chat_id,
-            "قاره جدید را انتخاب کن:",
-            continent_keyboard()
-        )
+    if text == "مسیر کشور":
+        send_message(chat_id, "بخش مسیر تاریخی کشور به‌زودی اضافه می‌شود.")
         return
 
-    send(chat_id, "لطفاً از دکمه‌های نمایش‌داده‌شده استفاده کن.")
+    if text == "دیپلماسی":
+        send_message(chat_id, "بخش دیپلماسی در نسخه بعدی اضافه می‌شود.")
+        return
+
+    if text == "اخبار جهان":
+        send_message(chat_id, "هنوز خبری ثبت نشده است.")
+        return
+
+    if text == "بیانیه کشور":
+        send_message(chat_id, "بخش بیانیه‌ها به‌زودی فعال می‌شود.")
+        return
+
+    if text == "بازگشت به انتخاب کشور":
+        user.clear()
+        send_message(chat_id, "یک قاره انتخاب کن:", CONTINENTS)
+        return
+
+    send_message(
+        chat_id,
+        "از دکمه‌های منو استفاده کن یا دستور /start را بفرست."
+    )
 
 
-def main():
-    if not TOKEN:
-        raise RuntimeError("BALE_BOT_TOKEN تنظیم نشده است.")
-
-    offset = 0
-
-    while True:
-        try:
-            response = requests.get(
-                BASE_URL + "getUpdates",
-                params={"offset": offset, "timeout": 25},
-                timeout=35
-            )
-            response.raise_for_status()
-            result = response.json()
-
-            for update in result.get("result", []):
-                offset = update["update_id"] + 1
-
-                if update.get("message"):
-                    handle(update["message"])
-
-        except Exception as error:
-            print("خطا:", error)
-            time.sleep(3)
+@app.get("/")
+def home():
+    return "Jang Jahani bot is running!", 200
 
 
-if __name__ == "__main__":
-    main()
+@app.post("/bale-webhook/<secret>")
+def webhook(secret):
+    if not SECRET or secret != SECRET:
+        abort(403)
+
+    update = request.get_json(silent=True) or {}
+    message = update.get("message") or {}
+    chat = message.get("chat") or {}
+    chat_id = chat.get("id")
+    text = message.get("text", "")
+
+    if chat_id and text:
+        handle_message(chat_id, text)
+
+    return "OK", 200
+
+
+def register_webhook():
+    if not TOKEN or not SECRET:
+        print("Bot token or webhook secret is missing.")
+        return
+
+    service_url = os.environ.get("RENDER_EXTERNAL_URL")
+    if not service_url:
+        print("Render URL is not available yet.")
+        return
+
+    webhook_url = f"{service_url}/bale-webhook/{SECRET}"
+
+    try:
+        response = requests.post(
+            BASE_URL + "setWebhook",
+            data={"url": webhook_url},
+            timeout=20
+        )
+        print("Webhook registration:", response.status_code)
+    except requests.RequestException:
+        print("Could not register webhook.")
+
+
+register_webhook()
